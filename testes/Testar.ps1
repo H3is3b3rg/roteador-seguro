@@ -85,7 +85,8 @@ Conferir 'upnp sem portas' (Get-Pior @(Avaliar-Upnp @{ Ativo=$true; Portas=@() }
 Conferir 'xml com DTD recusado' ($null -eq (Ler-Xml '<!DOCTYPE a [<!ENTITY b SYSTEM "file:///c:/windows/win.ini">]><a>&b;</a>')) 'True'
 
 # Roteador simulado neste computador: descrição UPnP e uma porta de câmera aberta
-$porta = 49731
+# Pede uma porta livre ao Windows: as fixas podem estar reservadas.
+$l = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0; $l.Start(); $porta = $l.LocalEndpoint.Port; $l.Stop()
 $falso = Start-Job -ArgumentList $porta {
   param($porta)
   $l = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), $porta; $l.Start()
@@ -101,7 +102,9 @@ $falso = Start-Job -ArgumentList $porta {
   }
 }
 $tenta = 0; while (-not (Test-Portas '127.0.0.1' @($porta) 500) -and $tenta++ -lt 40) { Start-Sleep -Milliseconds 250 }
-$d = Get-DadosUpnp '127.0.0.1' @("http://127.0.0.1:$porta/desc.xml"); Stop-Job $falso; Remove-Job $falso -Force
+$d = Get-DadosUpnp '127.0.0.1' @("http://127.0.0.1:$porta/desc.xml"); Stop-Job $falso
+if (-not $d.Ativo) { Write-Host "Porta $porta, $tenta tentativas. $($falso.ChildJobs[0].Error -join ' ')" }
+Remove-Job $falso -Force
 Conferir 'simulado: UPnP ativo' $d.Ativo 'True'
 Conferir 'simulado: modelo' $d.Modelo 'Teste DIR-819'
 Conferir 'simulado: porta da camera' (@($d.Portas | ForEach-Object { "$($_.Externa)>$($_.Aparelho):$($_.Interna)" }) -join ',') '8554>192.168.0.50:554'
