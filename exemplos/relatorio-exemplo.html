@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Roteador Seguro</title><style>
+:root{--parede:#0f5866;--parede2:#0b4551;--gabinete:#e9eeec;--sombra:#c3cecb;--papel:#fafcfb;--tinta:#14323a;--fraca:#4b666d;--critico:#c92a2a;--atencao:#a86100;--dica:#1c6fa8;--ok:#177a45;--sem:#66777c}
+*{box-sizing:border-box}body{margin:0;background:var(--papel);color:var(--tinta);font:17px/1.55 "Segoe UI",system-ui,sans-serif}
+h1,h2,h3,.led b{font-family:Bahnschrift,"DIN Alternate","Segoe UI",sans-serif;line-height:1.12;margin:0}
+.miolo{max-width:760px;margin:0 auto;padding:0 24px}
+header{background:var(--parede);color:#fff;padding:34px 0 0}
+header p{margin:0}.marca{font-family:Bahnschrift,sans-serif;font-size:18px}
+h1{font-size:clamp(34px,6.4vw,58px);font-weight:600;margin:22px 0 12px;max-width:14em;text-wrap:balance}
+.sub{font-size:19px;color:#d9ebee;max-width:34em}
+.antenas{display:flex;justify-content:space-between;padding:0 9%;margin-top:34px}
+.antenas i{width:13px;height:78px;background:var(--parede2);border-radius:7px 7px 0 0}
+.aparelho{list-style:none;margin:0;padding:24px 20px 20px;display:grid;grid-template-columns:repeat(5,1fr);gap:8px;background:var(--gabinete);color:var(--tinta);border-radius:20px 20px 0 0;border-bottom:9px solid var(--sombra)}
+.led{text-align:center;display:flex;flex-direction:column;align-items:center}
+.led i{width:42px;height:11px;border-radius:6px;background:var(--c);box-shadow:0 0 13px var(--c);margin-bottom:11px}
+.led b{font-size:18px;font-weight:600}.led span{font-size:14px;color:var(--fraca)}
+.led.critico{--c:#ef3b36}.led.atencao{--c:#f5a300}.led.dica{--c:#2e9be6}.led.ok{--c:#1fb866}.led.sem{--c:#9fadac}.led.sem i{box-shadow:none}
+.led.critico i{animation:pisca 1.1s steps(2,jump-none) 4}@keyframes pisca{50%{opacity:.15}}
+main.miolo{padding-top:46px;padding-bottom:60px}h2{font-size:29px;font-weight:600;margin:46px 0 16px}main h2:first-child{margin-top:0}
+article{border-left:7px solid var(--c);padding:2px 0 4px 22px;margin:0 0 34px}
+article.critico{--c:var(--critico)}article.atencao{--c:var(--atencao)}article.dica{--c:var(--dica)}
+article p{margin:7px 0}.selo{color:var(--c);font-weight:600;font-size:15px}h3{font-size:23px;font-weight:600}
+ol{margin:12px 0 0;padding-left:24px}ol li{margin:7px 0;overflow-wrap:anywhere}article p{overflow-wrap:anywhere}
+dt{font-weight:600}dd{margin:0 0 14px;color:var(--fraca)}
+label{display:flex;gap:13px;padding:9px 0;cursor:pointer}input{width:21px;height:21px;flex:none;margin:3px 0 0;accent-color:var(--ok)}input:focus-visible{outline:3px solid var(--dica);outline-offset:2px}
+label:has(:checked) span{color:var(--fraca);text-decoration:line-through}
+.notas{color:var(--fraca);font-size:16px}
+@media(max-width:560px){.aparelho{padding:18px 6px 16px;gap:2px}.led b{font-size:15px}.led span{font-size:12px}.led i{width:30px}}
+@media(prefers-reduced-motion:reduce){.led i{animation:none!important}}
+@media print{header{background:#fff;color:#000}.sub{color:#000}.antenas{display:none}}
+</style></head><body>
+<header><div class="miolo"><p class="marca">Roteador Seguro</p><h1>Sua rede precisa de conserto hoje</h1><p class="sub">Comece pelo primeiro item da lista. Cada um traz o passo a passo.</p>
+<div class="antenas" aria-hidden="true"><i></i><i></i></div><ul class="aparelho"><li class="led critico"><i></i><b>Portas</b><span>Corrigir</span></li><li class="led critico"><i></i><b>UPnP</b><span>Corrigir</span></li><li class="led atencao"><i></i><b>Modelo</b><span>Ajustar</span></li><li class="led ok"><i></i><b>Wi-Fi</b><span>Certo</span></li><li class="led ok"><i></i><b>Bancos</b><span>Certo</span></li></ul></div></header>
+<main class="miolo">
+<h2>O que fazer</h2><article class="critico"><p class="selo">Corrigir</p><h3>H&#225; um servi&#231;o da sua casa aberto para a internet</h3><p>O roteador est&#225; encaminhando: porta 8554 para 192.168.0.50 (c&#226;mera). Esse tipo de servi&#231;o &#233; um alvo comum de invasores.</p><ol><li>Descubra qual aparelho usa esse endere&#231;o. Se for c&#226;mera ou gravador, use s&#243; o aplicativo oficial para acessar de fora.</li><li>Abra http://192.168.0.1, procure por UPnP em Avan&#231;ado, desligue e reinicie o aparelho.</li><li>Rode este teste de novo para confirmar que a porta fechou.</li></ol></article><article class="critico"><p class="selo">Corrigir</p><h3>Telnet est&#225; ligado no roteador</h3><p>&#201; um acesso remoto antigo e sem prote&#231;&#227;o. Muitos v&#237;rus de roteador entram por ele usando a senha de f&#225;brica.</p><ol><li>Se o aparelho &#233; da operadora, ligue para ela e pe&#231;a: &quot;desativem o acesso Telnet do meu aparelho&quot;.</li><li>Se o aparelho &#233; seu, abra http://192.168.0.1 no navegador, procure por &quot;Telnet&quot; em Administra&#231;&#227;o ou Avan&#231;ado e desligue.</li><li>Se n&#227;o achar a op&#231;&#227;o, troque a senha do painel e atualize o aparelho.</li></ol></article><article class="atencao"><p class="selo">Ajustar</p><h3>O roteador j&#225; &#233; antigo: aprova&#231;&#227;o de 2013</h3><p>&#201; o D-Link DIR-610, aprovado pela Anatel h&#225; cerca de 13 anos. Aparelhos dessa idade raramente ainda recebem corre&#231;&#245;es de seguran&#231;a.</p><ol><li>Se o aparelho &#233; da operadora, ligue e pe&#231;a a troca por um atual. Se &#233; seu, planeje a compra de um novo.</li><li>Enquanto isso, confirme que a senha do painel n&#227;o &#233; a de f&#225;brica.</li></ol></article><article class="atencao"><p class="selo">Ajustar</p><h3>J&#225; houve falhas graves no D-Link DIR-610</h3><p>Vers&#245;es desse modelo aparecem em avisos p&#250;blicos de seguran&#231;a. O teste n&#227;o consegue ver se o seu j&#225; foi corrigido. Fonte: CISA KEV.</p><ol><li>Confira o modelo e a revis&#227;o na etiqueta do aparelho.</li><li>No site oficial do fabricante, veja se h&#225; uma atualiza&#231;&#227;o mais nova que a sua e instale.</li><li>Se o aparelho &#233; da operadora, ligue e pe&#231;a a troca por um atual. Se &#233; seu, planeje a compra de um novo.</li></ol></article>
+<h2>O que está certo</h2><dl><dt>Nenhum acesso remoto perigoso no modem da operadora</dt><dd>Telnet, FTP, SSH e compartilhamento de arquivos n&#227;o est&#227;o dispon&#237;veis para quem est&#225; na sua rede.</dd><dt>UPnP n&#227;o respondeu no modem da operadora</dt><dd>Programas e aparelhos n&#227;o conseguem abrir portas para a internet sozinhos.</dd><dt>Seu Wi-Fi usa uma boa prote&#231;&#227;o (WPA2)</dt><dd>Com uma senha forte, est&#225; adequado para uma casa.</dd><dt>Os sites de banco testados s&#227;o os verdadeiros</dt><dd>7 de 7 sites de bancos e do governo abriram com o certificado correto.</dd></dl>
+<h2>O que não deu para testar</h2><dl><dt>N&#227;o consegui identificar o modelo do modem da operadora</dt><dd>Os outros testes valem mesmo assim. A placa de rede &#233; da marca Arris. Para identificar, informe o modelo ou o n&#250;mero da Anatel que est&#225; na etiqueta.</dd></dl>
+<h2>Só você pode conferir</h2>
+<label><input type="checkbox"><span>Troquei a senha do painel do roteador. A da etiqueta ou "admin" não vale.</span></label>
+<label><input type="checkbox"><span>A senha do Wi-Fi tem 12 caracteres ou mais e não é a mesma de outros serviços.</span></label>
+<label><input type="checkbox"><span>O WPS, conexão por botão ou PIN, está desligado.</span></label>
+<label><input type="checkbox"><span>O gerenciamento remoto, pela internet, está desligado.</span></label>
+<label><input type="checkbox"><span>O aparelho está com a última atualização do fabricante ou da operadora.</span></label>
+<label><input type="checkbox"><span>Visitas usam uma rede separada, se o aparelho tiver essa opção.</span></label>
+<h2>Aparelhos testados</h2><ul><li>Roteador, em 192.168.0.1: D-Link DIR-610</li><li>Modem da operadora, em 192.168.1.1, marca Arris</li></ul>
+<h2>Limites deste teste</h2>
+<p class="notas">Ele olha de dentro da sua casa. Não vê o que está aberto do lado da internet, não testa senhas e não garante que o aparelho nunca foi invadido. Nada foi alterado e nenhum dado da sua rede foi enviado. Este arquivo mostra endereços internos; evite publicá-lo.</p>
+<p class="notas">Gerado em 24/12/2026 16:26 pela versão 0.3.0.</p>
+</main></body></html>

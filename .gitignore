@@ -1,0 +1,4 @@
+RoteadorSeguro.exe
+SHA256SUMS.txt
+relatorio-*.html
+!exemplos/*.html

@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="pt-BR" data-fase="inicio" data-demo="{{DEMO}}">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Roteador Seguro</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e5362'/%3E%3Cpath d='M9 6v11M23 6v11' stroke='%23b9d6d6' stroke-width='3' stroke-linecap='round'/%3E%3Crect x='4' y='15' width='24' height='10' rx='3.5' fill='%23eef3f1'/%3E%3Crect x='8' y='19' width='6' height='3' rx='1.5' fill='%2321c06b'/%3E%3C/svg%3E">
+<style>
+:root{
+  --parede:#0e5362;--parede-baixo:#0a424e;--traco:#7fb0b6;--claro:#d6eaec;
+  --caixa:#f1f5f3;--caixa-baixo:#d3dddA;--papel:#f8fbfa;--tinta:#10323b;--fraca:#48646b;--linha:#d5e0de;
+  --critico:#c62828;--atencao:#9a5a00;--dica:#17689f;--ok:#13713f;--sem:#5d6f74;
+  --saida:cubic-bezier(.23,1,.32,1);--vaivem:cubic-bezier(.77,0,.175,1);
+  --titulo:Bahnschrift,"DIN Alternate","Segoe UI",sans-serif;
+}
+*{box-sizing:border-box}
+html{background:var(--papel);scrollbar-gutter:stable}
+body{margin:0;color:var(--tinta);font:17px/1.55 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,h3,.led b,.marca{font-family:var(--titulo);font-weight:600;margin:0;line-height:1.1}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid #ffd166;outline-offset:3px}
+main :focus-visible{outline-color:#17689f}
+h1:focus{outline:0}
+.miolo{width:min(1080px,100% - 56px);margin:0 auto}
+[hidden]{display:none!important}
+
+/* ---------- parede: onde o aparelho esta */
+.parede{position:relative;overflow:hidden;color:#fff;background:linear-gradient(var(--parede),var(--parede-baixo));isolation:isolate}
+.luz{position:absolute;z-index:-1;left:50%;bottom:-260px;width:1500px;height:900px;margin-left:-750px;opacity:0;transition:opacity .9s ease;background:radial-gradient(closest-side,var(--l),transparent)}
+.luz.base{--l:rgba(126,205,210,.30);opacity:1}
+.luz.critico{--l:rgba(255,70,58,.62)}.luz.atencao{--l:rgba(255,176,32,.50)}.luz.ok{--l:rgba(52,220,130,.46)}.luz.sem{--l:rgba(200,215,218,.3)}
+[data-cor=critico] .luz.critico,[data-cor=atencao] .luz.atencao,[data-cor=ok] .luz.ok,[data-cor=dica] .luz.ok,[data-cor=sem] .luz.sem{opacity:1}
+.topo{display:flex;justify-content:space-between;align-items:center;gap:20px;padding-top:24px}
+.marca{font-size:20px}
+.aviso-demo{margin:0;background:#ffd166;color:#3a2a00;border-radius:6px;padding:4px 11px;font-size:15px}
+
+.fala{min-height:304px;padding:46px 0 26px;display:flex;flex-direction:column;align-items:flex-start}
+h1{font-size:clamp(34px,5.2vw,62px);font-stretch:88%;letter-spacing:-.012em;max-width:17em;text-wrap:balance}
+.sub{margin:16px 0 0;font-size:20px;line-height:1.45;color:var(--claro);max-width:35em}
+.acoes{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px;align-items:center}
+.botao{border:0;border-radius:12px;padding:15px 28px;font-weight:600;font-size:19px;background:#fff;color:#0b4754;transition:transform .14s var(--saida),background-color .16s ease}
+.botao:active{transform:scale(.97)}
+.botao.leve{background:rgba(255,255,255,.13);color:#fff}
+@media(hover:hover){.botao:hover{background:#ddf0f0}.botao.leve:hover{background:rgba(255,255,255,.22)}}
+.termo{margin:0 0 0 10px;font-size:15.5px;line-height:1.4;color:var(--claro);max-width:21em}
+
+/* ---------- a cena */
+.cena{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:end;padding:0 6px}
+.lado{display:flex;align-items:flex-end;position:relative;min-width:0}
+.ponto{position:relative;flex:none;display:block}
+.ponto svg{display:block}
+.fio{flex:1;min-width:0;height:4px;margin-bottom:22px;position:relative;container-type:inline-size}
+.fio::before{content:"";position:absolute;inset:0;background:#073640;border-radius:2px}
+.fio.ar::before{background:radial-gradient(circle,var(--traco) 1.7px,transparent 2.2px) 0 0/14px 4px repeat-x;opacity:.75}
+.fio.ar{margin-bottom:34px}
+.fio b{position:absolute;top:-3px;left:0;width:22px;height:10px;border-radius:5px;background:#fff;box-shadow:0 0 14px #9ff1f1;opacity:0;transition:opacity .25s ease}
+.fio.ativo b,.fio.meio b{opacity:1;animation:vai 1.05s var(--vaivem) infinite alternate}
+.fio.ativo b+b,.fio.meio b+b{animation-delay:-.52s;background:#a8eeee}
+.fio.meio b{animation-name:meio}
+@keyframes vai{to{transform:translateX(calc(100cqw - 22px))}}
+@keyframes meio{to{transform:translateX(calc(40cqw - 27px))}}
+.modem{position:absolute;left:40%;bottom:0;transform:translateX(-50%) translateY(6px) scale(.95);transform-origin:bottom;opacity:0;transition:transform .42s var(--saida),opacity .3s ease}
+.com-modem .modem{opacity:1;transform:translateX(-50%)}
+
+.roteador{position:relative;width:468px;padding-top:96px}
+.antena{position:absolute;bottom:84px;width:15px;height:104px;border-radius:8px 8px 2px 2px;background:linear-gradient(90deg,#c4d2d0,#f3f7f5 38%,#aebfbd)}
+.antena.a{left:52px;transform:rotate(-7deg);transform-origin:bottom}.antena.b{right:52px;transform:rotate(7deg);transform-origin:bottom}
+.ondas{position:absolute;left:50%;bottom:104px;width:150px;height:84px;margin-left:-75px;overflow:visible}
+.ondas path{fill:none;stroke:#bdf3f0;stroke-width:6;stroke-linecap:round;opacity:.16;transition:opacity .3s ease}
+[data-fase=teste] .ondas path{animation:onda 1.5s ease-in-out infinite}
+.ondas path:nth-child(2){animation-delay:.17s!important}.ondas path:nth-child(3){animation-delay:.34s!important}
+@keyframes onda{0%,70%,100%{opacity:.16}30%{opacity:.95}}
+.corpo{list-style:none;margin:0;position:relative;display:grid;grid-template-columns:repeat(5,1fr);height:96px;padding:0 16px;border-radius:24px 24px 15px 15px;background:linear-gradient(#fff 0,var(--caixa) 14%,#e6edeb 72%,var(--caixa-baixo));box-shadow:inset 0 -5px 0 #b9c7c4}
+.corpo li{display:flex}
+.led{flex:1;border:0;background:none;padding:0;color:var(--tinta);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;cursor:default;border-radius:10px}
+.led:focus-visible{outline-color:#17689f;outline-offset:-4px}
+.led i{position:relative;width:36px;height:10px;border-radius:5px;background:#a9b8b6;transition:background-color .2s ease}
+.led i::before,.led i::after{content:"";position:absolute;inset:0;border-radius:inherit}
+.led i::before{box-shadow:0 0 15px 2px var(--c);opacity:0;transition:opacity .3s ease}
+.led b{font-size:17px;line-height:1}
+.led[data-n=critico]{--c:#f0322c}.led[data-n=atencao]{--c:#f59f00}.led[data-n=dica]{--c:#2595e0}.led[data-n=ok]{--c:#18b862}.led[data-n=sem]{--c:#8b9b9a}
+.led[data-n] i{background:var(--c)}.led[data-n]:not([data-n=sem]) i::before{opacity:.8}
+.led[data-n] i::after{border:2px solid var(--c);animation:trava .6s var(--saida) both}
+@keyframes trava{from{opacity:.9;transform:scale(1)}to{opacity:0;transform:scale(1.7,3.4)}}
+.led.agora{--c:#1cb9c4}.led.agora i{background:var(--c);animation:pisca .62s ease-in-out infinite alternate}
+@keyframes pisca{from{opacity:1}to{opacity:.22}}
+[data-fase=fim] .led{cursor:pointer}
+@media(hover:hover){[data-fase=fim] .led:hover b{text-decoration:underline;text-underline-offset:4px}}
+
+/* sequencia de abertura: a luz chega e o aparelho liga */
+[data-fase=inicio] .luz.base{animation:acende 1.1s ease both}
+[data-fase=inicio] .led i::after{background:#1cb9c4;opacity:0;animation:liga .5s ease both;animation-delay:calc(.35s + var(--i)*.09s)}
+@keyframes acende{from{opacity:0}}
+@keyframes liga{35%{opacity:1}}
+
+/* ---------- prateleira: beirada com os nomes */
+.beirada{position:relative;z-index:1;background:linear-gradient(#fff,#e4ecea);border-bottom:1px solid #c5d2d0;color:var(--fraca);font-size:15px}
+.nomes{display:grid;grid-template-columns:minmax(0,1fr) 468px minmax(0,1fr);min-height:46px;align-items:center;padding:0 6px}
+.nomes>*{position:relative}.nomes .r{text-align:center;overflow-wrap:anywhere}
+.nomes .d{display:flex;justify-content:flex-end;height:100%;align-items:center}
+.nomes .m{position:absolute;left:40%;transform:translateX(-50%);opacity:0;transition:opacity .3s ease}.com-modem~.beirada .m,.com-modem .m{opacity:1}
+
+/* ---------- papel */
+main{padding:38px 0 70px}
+.promessas{display:grid;grid-template-columns:repeat(3,1fr);gap:34px;margin:0}
+.promessas dt{font-family:var(--titulo);font-weight:600;font-size:21px;line-height:1.2}
+.promessas dd{margin:6px 0 0;color:var(--fraca)}
+.andamento{list-style:none;margin:0;padding:0;max-width:760px;min-height:240px}
+.andamento li{display:flex;gap:14px;padding:7px 0;align-items:flex-start}
+.sites{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:14px 0 0;padding:0}
+.sites li{display:flex;align-items:center;gap:8px;border:1px solid var(--linha);background:#fff;border-radius:8px;padding:6px 12px 6px 9px;font-size:16px;color:var(--fraca)}
+.sites li.ok{color:var(--tinta)}
+.sinal{flex:none;width:24px;height:24px;margin-top:1px;border-radius:50%;background:var(--c,#b9c7c5);display:grid;place-items:center}
+.sites .sinal{width:20px;height:20px;margin:0}
+.sinal svg{width:62%;height:62%;overflow:visible}
+.sinal path{fill:none;stroke:#fff;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;animation:risca .28s var(--saida) .05s forwards}
+@keyframes risca{to{stroke-dashoffset:0}}
+.c-critico{--c:var(--critico)}.c-atencao{--c:var(--atencao)}.c-dica{--c:var(--dica)}.c-ok{--c:var(--ok)}.c-sem{--c:var(--sem)}
+
+section+section,.limites{margin-top:52px}
+h2{font-size:30px;font-stretch:92%;margin-bottom:14px}
+.colunas{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:64px;align-items:start}
+.item{border-top:1px solid var(--linha)}.item:last-child{border-bottom:1px solid var(--linha)}
+.item h3{font-size:inherit}
+.item>h3>button{width:100%;display:grid;grid-template-columns:24px 1fr 20px;gap:16px;align-items:center;text-align:left;border:0;background:none;padding:17px 4px 17px 0;font:600 22px/1.2 var(--titulo)}
+.item .seta{width:12px;height:12px;border:solid var(--fraca);border-width:0 2.5px 2.5px 0;transform:translateY(-3px) rotate(45deg);transition:transform .24s var(--saida);justify-self:end}
+.item.aberto .seta{transform:translateY(3px) rotate(225deg)}
+.dobra{display:grid;grid-template-rows:0fr;visibility:hidden;opacity:0;transition:grid-template-rows .28s var(--saida),opacity .2s ease,visibility 0s .28s}
+.aberto>.dobra{grid-template-rows:1fr;visibility:visible;opacity:1;transition:grid-template-rows .28s var(--saida),opacity .28s ease,visibility 0s}
+.dobra>div{overflow:hidden;min-height:0;padding-left:40px}
+.dobra p{margin:0 0 12px;max-width:62ch;overflow-wrap:anywhere}
+.dobra ol{margin:0 0 22px;padding:0;list-style:none;counter-reset:p;max-width:62ch}
+.dobra ol li{counter-increment:p;position:relative;padding:7px 0 7px 42px;overflow-wrap:anywhere}
+.dobra ol li::before{content:counter(p);position:absolute;left:0;top:6px;width:28px;height:28px;border-radius:8px;background:#e3eceb;font:600 17px/28px var(--titulo);text-align:center}
+a{color:#0d5f90;text-underline-offset:3px}
+.urgencia{font-weight:600;color:var(--c)}
+.certos{list-style:none;margin:0;padding:0}
+.certos li{display:flex;gap:16px;padding:10px 0}.certos strong{display:block;font-weight:600}.certos span span{color:var(--fraca)}
+
+aside h2{font-size:23px}
+aside section+section{margin-top:38px}
+.conferir label{display:flex;gap:13px;padding:9px 0;cursor:pointer;line-height:1.4}
+.conferir input{appearance:none;flex:none;width:24px;height:24px;margin:0;border:2px solid #7d9296;border-radius:7px;background:#fff;display:grid;place-items:center;transition:background-color .16s ease,border-color .16s ease}
+.conferir input::after{content:"";width:6px;height:12px;border:solid #fff;border-width:0 3px 3px 0;transform:translateY(-1px) rotate(45deg) scale(.6);opacity:0;transition:transform .18s var(--saida),opacity .12s ease}
+.conferir input:checked{background:var(--ok);border-color:var(--ok)}.conferir input:checked::after{opacity:1;transform:translateY(-1px) rotate(45deg)}
+.conferir span{transition:color .16s ease}.conferir :checked+span{color:var(--fraca)}
+.placar{margin:8px 0 0;color:var(--fraca)}
+.aparelho{padding:12px 0;border-top:1px solid var(--linha)}
+.aparelho strong{display:block;font-weight:600}.aparelho p{margin:0;color:var(--fraca)}
+.aparelho form{margin-top:10px}.aparelho label{display:block;font-size:16px;margin-bottom:6px}
+.campo{display:flex;gap:8px}
+.campo input{min-width:0;flex:1;border:2px solid #9db0b2;border-radius:9px;background:#fff;padding:8px 11px}
+.campo button,.trocar{border:0;border-radius:9px;background:var(--parede);color:#fff;font-weight:600;padding:8px 16px;transition:transform .14s var(--saida)}
+.campo button:active{transform:scale(.97)}
+.trocar{background:none;color:#0d5f90;padding:4px 0;font-weight:400;text-decoration:underline;text-underline-offset:3px}
+.retorno{margin-top:8px!important;color:var(--atencao)!important}
+.limites{color:var(--fraca);font-size:16px;max-width:70ch}
+.so-leitor{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+@media(max-width:940px){.colunas{grid-template-columns:1fr;gap:46px}.roteador{width:400px}.nomes{grid-template-columns:minmax(0,1fr) 400px minmax(0,1fr)}}
+@media(max-width:780px){
+  .miolo{width:calc(100% - 36px)}.cena{grid-template-columns:1fr;justify-items:center}.lado,.nomes .e,.nomes .d{display:none}.nomes{grid-template-columns:1fr}
+  .roteador{width:min(468px,100%)}.promessas{grid-template-columns:1fr;gap:20px}.corpo{padding:0 6px}.led b{font-size:15px}.led i{width:28px}.fala{min-height:310px;padding-top:32px}.termo{margin-left:0}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition-duration:.01ms!important}
+  .sinal path{stroke-dashoffset:0}.fio.ativo b,.fio.meio b{opacity:0}
+}
+@media print{.acoes,.trocar,.aparelho form{display:none}.parede{color:#000;background:none}.sub{color:#000}.dobra{grid-template-rows:1fr!important;visibility:visible!important;opacity:1!important}}
+</style>
+</head>
+<body>
+<header class="parede" id="parede">
+  <div class="luz base"></div><div class="luz critico"></div><div class="luz atencao"></div><div class="luz ok"></div><div class="luz sem"></div>
+  <div class="miolo">
+    <div class="topo"><p class="marca">Roteador Seguro</p><p class="aviso-demo" id="demo" hidden>Demonstração com dados fictícios</p></div>
+    <div class="fala" id="fala">
+      <h1 id="titulo" tabindex="-1">Seu roteador está protegido?</h1>
+      <p class="sub" id="sub">Descubra em menos de um minuto e veja, em português simples, o que fazer se algo estiver errado.</p>
+      <div class="acoes" id="acoes"><button class="botao" id="testar" type="button">Testar minha rede</button><p class="termo">Ao testar, você confirma que esta rede é sua ou que tem permissão do dono.</p></div>
+
+    </div>
+    <div class="cena" id="cena">
+      <div class="lado" aria-hidden="true">
+        <span class="ponto"><svg width="118" height="80" viewBox="0 0 118 80"><rect x="17" y="2" width="84" height="59" rx="7" fill="#d9e5e4"/><rect x="22" y="7" width="74" height="49" rx="3" fill="#0a3a45"/><path d="M34 21h34M34 31h48M34 41h24" stroke="#66b5ba" stroke-width="4" stroke-linecap="round"/><path d="M4 63h110l-5 13a6 6 0 0 1-5 4H14a6 6 0 0 1-5-4z" fill="#eef3f2"/><path d="M4 63h110l-1.500 4H5.500z" fill="#b8c8c6"/></svg></span>
+        <span class="fio ar" id="fio1"><b></b><b></b></span>
+      </div>
+      <div class="roteador">
+        <span class="antena a"></span><span class="antena b"></span>
+        <svg class="ondas" viewBox="0 0 150 84" aria-hidden="true"><path d="M57 72a25 25 0 0 1 36 0"/><path d="M39 53a51 51 0 0 1 72 0"/><path d="M21 34a77 77 0 0 1 108 0"/></svg>
+        <ul class="corpo" id="corpo" aria-label="Resultado de cada teste"></ul>
+      </div>
+      <div class="lado" aria-hidden="true">
+        <span class="fio" id="fio2"><b></b><b></b></span>
+        <span class="ponto modem"><svg width="70" height="104" viewBox="0 0 70 104"><rect x="7" y="2" width="56" height="99" rx="11" fill="#e9f0ee"/><path d="M52 2a11 11 0 0 1 11 11v77a11 11 0 0 1-11 11z" fill="#c8d5d3"/><path d="M20 20h16M20 32h16M20 44h16" stroke="#1cb9c4" stroke-width="5" stroke-linecap="round"/><rect y="98" width="70" height="6" rx="3" fill="#b8c8c6"/></svg></span>
+        <span class="ponto"><svg width="76" height="96" viewBox="0 0 76 96" fill="none" stroke="#cfe6e7" stroke-width="4"><circle cx="38" cy="38" r="34" fill="#0b4754"/><ellipse cx="38" cy="38" rx="15" ry="34"/><path d="M5 38h66M9.500 20h57M9.500 56h57"/><path d="M38 72v18M22 94h32" stroke-linecap="round"/></svg></span>
+      </div>
+    </div>
+  </div>
+  <div class="beirada"><div class="miolo nomes"><span class="e">Este computador</span><span class="r" id="nomeR">Roteador</span><span class="d"><span class="m">Modem</span><span>Internet</span></span></div></div>
+</header>
+<main class="miolo" id="papel">
+  <dl class="promessas" id="inicio">
+    <div><dt>Só olha, não mexe</dt><dd>Nenhuma configuração do aparelho é alterada.</dd></div>
+    <div><dt>Não pede senha</dt><dd>Nem a do Wi-Fi, nem a do roteador, nem a do banco.</dd></div>
+    <div><dt>Fica com você</dt><dd>O resultado aparece aqui e não é enviado para ninguém.</dd></div>
+  </dl>
+  <div id="teste" hidden><ul class="andamento" id="andamento"></ul></div>
+  <div id="resultado" hidden></div>
+</main>
+<p class="so-leitor" role="status" id="fala-leitor"></p>
+<script nonce="{{NONCE}}">
+'use strict';
+const $=i=>document.getElementById(i), raiz=document.documentElement;
+const chave=new URLSearchParams(location.search).get('k')||'';
+const calmo=matchMedia('(prefers-reduced-motion:reduce)');
+const TESTES=[['Portas','Portas'],['UPnP','UPnP'],['Modelo','Modelo'],['Wi-Fi','Wi-Fi'],['DNS','Bancos']];
+const PASSOS={
+  Portas:['Procurando acessos remotos abertos','Vírus de roteador costumam entrar por eles.'],
+  UPnP:['Vendo se algo da sua casa está aberto para a internet','Câmeras e gravadores são os casos mais comuns.'],
+  Modelo:['Reconhecendo os seus aparelhos','Comparo com os modelos aprovados pela Anatel e com falhas já conhecidas.'],
+  'Wi-Fi':['Conferindo a proteção do seu Wi-Fi','É ela que impede vizinhos de entrar na sua rede.'],
+  DNS:['Conferindo se os sites dos bancos são os verdadeiros','Um roteador invadido pode levar você a uma página falsa.']
+};
+const PESO={critico:0,atencao:1,dica:2,ok:3,sem:4};
+const URGENCIA={critico:'Corrija hoje',atencao:'Resolva esta semana',dica:'Quando puder'};
+const DESENHO={ok:'M4 12.500l5.500 5.500L20 6.500',critico:'M12 4v10M12 20.500v.01',atencao:'M12 4v10M12 20.500v.01',dica:'M12 11v9M12 4.500v.01',sem:'M5 12h14'};
+
+/* Tudo o que vem da rede entra como texto, nunca como HTML. */
+function el(tag,attrs,...filhos){const e=document.createElement(tag);for(const k in attrs||{}){if(k==='on')for(const ev in attrs.on)e.addEventListener(ev,attrs.on[ev]);else if(attrs[k]===true)e.setAttribute(k,'');else if(attrs[k]!==false&&attrs[k]!=null)e.setAttribute(k,attrs[k])}e.append(...filhos.flat().filter(f=>f!=null&&f!==false));return e}
+function sinal(n){const s=el('span',{class:'sinal c-'+n,'aria-hidden':'true'});const N='http://www.w3.org/2000/svg',v=document.createElementNS(N,'svg'),p=document.createElementNS(N,'path');v.setAttribute('viewBox','0 0 24 24');p.setAttribute('d',DESENHO[n]);p.setAttribute('pathLength','1');v.append(p);s.append(v);return s}
+const pausa=ms=>new Promise(r=>setTimeout(r,ms));
+const api=(caminho,post)=>fetch('/api/'+caminho,{method:post?'POST':'GET',headers:{'X-Chave':chave},keepalive:!!post});
+const pior=l=>l.reduce((a,x)=>a==null||PESO[x.Nivel]<PESO[a]?x.Nivel:a,null)||'sem';
+
+$('demo').hidden=raiz.dataset.demo!=='sim';
+TESTES.forEach(([id,nome],i)=>$('corpo').append(el('li',null,el('button',{class:'led',id:'led-'+id,type:'button',style:'--i:'+i,tabindex:'-1',on:{click:()=>irPara(id)}},el('i'),el('b',null,nome)))));
+
+/* ---------- troca de texto: sai rapido, entra com calma */
+let vezFala=0;
+async function falar(titulo,sub,{acoes=[],foco=false}={}){
+  const vez=++vezFala,area=$('fala'),anima=!calmo.matches&&!document.hidden;
+  if(anima){await area.animate([{opacity:1},{opacity:0}],{duration:110,easing:'ease',fill:'forwards'}).finished;if(vez!==vezFala)return}
+  $('titulo').textContent=titulo;$('sub').textContent=sub;$('acoes').replaceChildren(...acoes);$('acoes').hidden=!acoes.length;
+  area.getAnimations().forEach(a=>a.cancel());
+  if(anima)area.animate([{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:300,easing:'cubic-bezier(.23,1,.32,1)'});
+  if(foco)$('titulo').focus({preventScroll:true});
+}
+const botao=(texto,acao,leve)=>el('button',{class:'botao'+(leve?' leve':''),type:'button',on:{click:acao}},texto);
+function mostrar(fase){raiz.dataset.fase=fase;$('inicio').hidden=fase!=='inicio';$('teste').hidden=fase!=='teste';$('resultado').hidden=fase!=='fim'}
+
+/* ---------- teste */
+let achados=[],atual=null,desde=0,relatorio='',ligado=true,pedindo=false;
+async function testar(){
+  if(pedindo)return;pedindo=true;
+  try{const r=await api('testar',true);if(!r.ok)throw 0;prepararTeste()}catch{fechado(true)}finally{pedindo=false}
+}
+function prepararTeste(){
+  achados=[];atual=null;relatorio='';delete $('parede').dataset.cor;$('andamento').replaceChildren();
+  for(const [id] of TESTES){const l=$('led-'+id);l.classList.remove('agora');l.removeAttribute('data-n');l.removeAttribute('aria-label');l.tabIndex=-1}
+  mostrar('teste');falar('Começando pelo seu roteador','Deixe esta janela aberta.',{foco:true});scrollTo({top:0,behavior:calmo.matches?'auto':'smooth'});
+}
+function travar(teste){
+  const l=$('led-'+teste),n=pior(achados.filter(a=>a.Teste===teste));l.classList.remove('agora');l.dataset.n=n;
+}
+function fios(alvo,longe){
+  $('fio1').classList.toggle('ativo',!!alvo);const modem=$('cena').classList.contains('com-modem');
+  $('fio2').classList.toggle('ativo',!!longe);$('fio2').classList.toggle('meio',alvo==='modem'&&modem&&!longe);
+}
+function linha(nivel,texto){
+  const l=el('li',null,sinal(nivel),el('span',null,texto));$('andamento').append(l);
+  if(!calmo.matches)l.animate([{opacity:0,transform:'translateY(6px)'},{opacity:1,transform:'none'}],{duration:220,easing:'cubic-bezier(.23,1,.32,1)'});
+}
+const tratar={
+  rede(e){
+    const m=e.alvos.some(a=>a.id==='modem');$('cena').classList.toggle('com-modem',m);$('parede').classList.toggle('com-modem',m);$('fio1').classList.toggle('ar',e.semfio);
+    $('nomeR').textContent='Roteador, '+e.alvos[0].ip;
+  },
+  async passo(e){
+    fios(e.alvo||'roteador',e.teste==='DNS');
+    if(atual===e.teste)return;
+    if(atual){travar(atual);await ritmo(260)}
+    atual=e.teste;$('led-'+atual).classList.add('agora');falar(...PASSOS[atual]);$('fala-leitor').textContent=PASSOS[atual][0];
+    if(atual==='DNS')$('andamento').append(el('li',{id:'linhaSites'},el('ul',{class:'sites',id:'sites'})));
+    await ritmo(850);
+  },
+  async achado(e){achados.push(e.achado);if(e.achado.Teste!=='DNS')linha(e.achado.Nivel,e.achado.Titulo);await ritmo(160)},
+  async site(e){
+    const id='s-'+e.site.replace(/\W/g,'-'),nome=e.site.replace(/^www\./,'');let l=$(id);
+    if(!l){l=el('li',{id},el('span',{class:'sinal','aria-hidden':'true'}),nome);$('sites')?.append(l)}
+    if(e.estado!=='testando'){const n={ok:'ok',falso:'critico',suspeito:'atencao'}[e.estado]||'sem';l.className=n;l.firstChild.replaceWith(sinal(n));await ritmo(130)}
+  },
+  async fim(e){
+    if(atual){travar(atual);atual=null;fios();await ritmo(420)}
+    achados=e.achados;relatorio=e.relatorio;TESTES.forEach(([id])=>travar(id));
+    const jaAberto=raiz.dataset.fase==='fim';$('parede').dataset.cor=e.cor;mostrar('fim');resultado(e,jaAberto);
+    if(jaAberto){$('titulo').textContent=e.frase;$('sub').textContent=e.sub}
+    else{falar(e.frase,e.sub,{foco:true,acoes:[botao('Salvar relatório',salvar),botao('Testar de novo',testar,true)]});$('fala-leitor').textContent=e.frase}
+    TESTES.forEach(([id,nome])=>{const l=$('led-'+id);l.tabIndex=0;l.setAttribute('aria-label',nome+': '+{critico:'corrigir',atencao:'ajustar',dica:'dica',ok:'certo',sem:'não testado'}[l.dataset.n]+'. Ver detalhes.')});
+  },
+  erro(e){parar();$('parede').dataset.cor='sem';falar('Não consegui testar',e.texto,{foco:true,acoes:[botao('Tentar de novo',testar)]})},
+  etiqueta(e){avisoEtiqueta={alvo:e.alvo,texto:e.achou?'':'Não achei "'+e.texto+'". Confira se copiou igual à etiqueta.'};if(!e.achou){const r=$('ret-'+e.alvo);if(r)r.textContent=avisoEtiqueta.texto}}
+};
+let avisoEtiqueta=null,pressa=false;
+const ritmo=ms=>pressa||document.hidden?Promise.resolve():pausa(ms);
+
+async function ouvir(){
+  let falhas=0;
+  while(ligado){
+    let d;
+    try{const r=await api('eventos?desde='+desde);if(!r.ok)throw 0;d=await r.json();falhas=0}
+    catch{if(++falhas>4){ligado=false;fechado();return}await pausa(400*falhas);continue}
+    /* Pagina recarregada depois do teste: vai direto ao resultado. */
+    pressa=desde===0&&d.e.some(e=>e.t==='fim');if(d.e.length&&raiz.dataset.fase==='inicio'&&d.e.some(e=>e.t==='rede'))prepararTeste();
+    desde=d.n;for(const e of d.e){try{await tratar[e.t]?.(e)}catch(x){console.error(x)}}
+    pressa=false;
+  }
+}
+function parar(){ /* apaga a animacao: nada mais esta rodando */
+  atual=null;fios();document.querySelectorAll('.agora').forEach(l=>l.classList.remove('agora'));if(raiz.dataset.fase!=='fim')raiz.dataset.fase='parado';
+}
+function fechado(pediu){
+  if(raiz.dataset.fase==='fim'&&!pediu){document.querySelectorAll('.aparelho form,.trocar').forEach(x=>x.remove());return}
+  parar();falar('O programa foi fechado','Feche esta janela e abra o Roteador Seguro de novo.',{foco:true});
+}
+addEventListener('pagehide',()=>{ligado=false;api('fechar',true).catch(()=>{})});
+addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+
+/* ---------- resultado */
+let ips=[];
+function comLinks(texto){ /* so vira link o endereco de um aparelho testado agora */
+  const saida=[];let i=0;for(const m of texto.matchAll(/http:\/\/(\d+\.\d+\.\d+\.\d+)/g)){if(!ips.includes(m[1]))continue;saida.push(texto.slice(i,m.index),el('a',{href:m[0]+'/',target:'_blank',rel:'noreferrer noopener'},m[0]));i=m.index+m[0].length}
+  saida.push(texto.slice(i));return saida;
+}
+function abrir(item,sim=!item.classList.contains('aberto')){item.classList.toggle('aberto',sim);item.querySelector('button').setAttribute('aria-expanded',sim)}
+function irPara(teste){
+  if(raiz.dataset.fase!=='fim')return;
+  const l=[...document.querySelectorAll('#resultado [data-teste]')].find(x=>x.dataset.teste===teste);if(!l)return;
+  if(l.classList.contains('item'))abrir(l,true);l.scrollIntoView({block:'center',behavior:calmo.matches?'auto':'smooth'});
+  l.querySelector('button')?.focus({preventScroll:true});
+}
+const CONFERIR=['Troquei a senha do painel do roteador. A da etiqueta ou "admin" não vale.','A senha do Wi-Fi tem 12 caracteres ou mais e não é usada em outro lugar.','O WPS, conexão por botão ou PIN, está desligado.','O gerenciamento pela internet está desligado.','Instalei a última atualização do aparelho.','Visitas usam uma rede separada, se houver essa opção.'];
+let marcados=new Set();
+function resultado(e,jaAberto){
+  ips=e.aparelhos.map(a=>a.ip);
+  const fazer=e.achados.filter(a=>PESO[a.Nivel]<3).sort((a,b)=>PESO[a.Nivel]-PESO[b.Nivel]),resto=n=>e.achados.filter(a=>a.Nivel===n);
+  const abertos=new Set([...document.querySelectorAll('.item.aberto')].map(x=>x.dataset.chave));
+  const itens=fazer.map((a,i)=>{
+    const chaveItem=a.Teste+a.Alvo+a.Titulo,id='d'+i;
+    const it=el('div',{class:'item c-'+a.Nivel,'data-teste':a.Teste,'data-chave':chaveItem},
+      el('h3',null,el('button',{type:'button','aria-expanded':'false','aria-controls':id,on:{click:()=>abrir(it)}},sinal(a.Nivel),el('span',null,a.Titulo),el('span',{class:'seta','aria-hidden':'true'}))),
+      el('div',{class:'dobra',id},el('div',null,el('p',{class:'urgencia'},URGENCIA[a.Nivel]),el('p',null,a.Explica),a.Passos.length>0&&el('ol',null,a.Passos.map(p=>el('li',null,comLinks(p)))))));
+    if(jaAberto?abertos.has(chaveItem):i===0)abrir(it,true);return it});
+  const lista=(t,l)=>l.length>0&&el('section',null,el('h2',null,t),el('ul',{class:'certos'},l.map(a=>el('li',{'data-teste':a.Teste},sinal(a.Nivel),el('span',null,el('strong',null,a.Titulo),el('span',null,a.Explica))))));
+  const placar=el('p',{class:'placar'}),contar=()=>placar.textContent=marcados.size===CONFERIR.length?'Tudo conferido.':marcados.size+' de '+CONFERIR.length+' conferidos';contar();
+  const conferir=el('section',{class:'conferir'},el('h2',null,'Só você pode conferir'),CONFERIR.map((t,i)=>{const c=el('input',{type:'checkbox',on:{change:()=>{c.checked?marcados.add(i):marcados.delete(i);contar()}}});c.checked=marcados.has(i);return el('label',null,c,el('span',null,t))}),placar);
+  const aparelhos=el('section',null,el('h2',null,'Seus aparelhos'),e.aparelhos.map(a=>aparelho(a)));
+  const novo=[el('div',{class:'colunas'},el('div',null,fazer.length>0&&el('section',null,el('h2',null,'O que fazer'),itens),lista('O que está certo',resto('ok')),lista('O que não deu para testar',resto('sem'))),el('aside',null,aparelhos,conferir)),
+    el('section',{class:'limites'},el('h2',null,'O que este teste não vê'),el('p',null,'Ele olha de dentro da sua casa. Não vê o que está aberto do lado da internet, não testa senhas e não garante que o aparelho nunca foi invadido. O relatório salvo mostra endereços internos da sua rede; evite publicá-lo.'),el('p',null,'Versão '+e.versao+'.'))];
+  $('resultado').replaceChildren(...novo);
+  if(!jaAberto&&!calmo.matches&&!pressa)$('resultado').querySelectorAll('.item,.certos li,aside section').forEach((x,i)=>x.animate([{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:300,delay:Math.min(i*40,360),easing:'cubic-bezier(.23,1,.32,1)',fill:'backwards'}));
+}
+function aparelho(a){
+  const campo=el('input',{id:'etq-'+a.id,type:'text',maxlength:'60',autocomplete:'off',spellcheck:'false',placeholder:'01234-20-05678'}),ret=el('p',{class:'retorno',id:'ret-'+a.id,role:'status'});
+  const form=el('form',{on:{submit:async ev=>{ev.preventDefault();const t=campo.value.trim();if(!t){campo.focus();return}ret.textContent='';try{const r=await api('etiqueta?alvo='+encodeURIComponent(a.id)+'&texto='+encodeURIComponent(t),true);if(!r.ok)throw 0}catch{ret.textContent='O programa foi fechado. Abra de novo para usar a etiqueta.'}}}},
+    el('label',{for:'etq-'+a.id},'Modelo ou número da Anatel, na etiqueta embaixo do aparelho'),el('div',{class:'campo'},campo,el('button',{type:'submit'},'Conferir')),ret);
+  const caixa=el('div',{class:'aparelho'},el('strong',null,a.exibir||(a.marca?'Marca '+a.marca+', modelo não reconhecido':'Modelo não reconhecido')),el('p',null,a.nome[0].toUpperCase()+a.nome.slice(1)+', em '+a.ip));
+  if(a.exibir)caixa.append(el('button',{class:'trocar',type:'button',on:{click:ev=>{ev.currentTarget.replaceWith(form);campo.focus()}}},'Não é este modelo?'));else caixa.append(form);
+  return caixa;
+}
+function salvar(){
+  const u=URL.createObjectURL(new Blob([relatorio],{type:'text/html'})),d=new Date(),z=n=>String(n).padStart(2,'0');
+  el('a',{href:u,download:`Roteador Seguro ${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}.html`}).click();setTimeout(()=>URL.revokeObjectURL(u),30000);
+}
+$('testar').addEventListener('click',testar);
+ouvir();
+</script>
+</body></html>
