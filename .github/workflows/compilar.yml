@@ -22,9 +22,8 @@ jobs:
       - name: Testes
         shell: powershell
         run: |
-          $saida = & .\testes\Testar.ps1 *>&1 | ForEach-Object { "$_" }
-          $saida
-          if (-not ($saida -match '^Falhas: 0$')) { exit 1 }
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\testes\Testar.ps1
+          exit $LASTEXITCODE
       - name: Compilar
         shell: powershell
         run: |
