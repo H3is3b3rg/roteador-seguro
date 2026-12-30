@@ -1,0 +1,7 @@
+# As ações do GitHub estão presas a um commit; isto avisa quando houver versão nova.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

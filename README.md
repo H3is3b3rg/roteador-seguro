@@ -5,7 +5,7 @@ Funciona com aparelho comprado em loja ou entregue pela operadora (Claro, Vivo, 
 
 ![Tela do Roteador Seguro com dados fictícios: o roteador mostra o resultado de cada teste em uma luz](docs/tela.png)
 
-> **Versão 0.3, em teste.** Foi experimentada em uma única casa. Avise se algo parecer errado.
+> **Versão 0.4, em teste.** Foi experimentada em uma única casa. Avise se algo parecer errado.
 
 ## Como usar
 
@@ -43,8 +43,11 @@ de aparelhos de rede homologados pela Anatel. Se ele não for encontrado, os out
 - Só lê. Não pede senha, não tenta entrar no painel, não explora falhas e não altera nada.
 - Não envia dados da sua rede. Ele abre conexões com sites de bancos e do governo para conferir o
   certificado e, só se algo parecer errado, pergunta à Cloudflare o endereço verdadeiro desses sites.
-- Recusa redes de empresa com domínio e não testa endereços fora da sua casa.
+  Também manda um ping na direção de 1.1.1.1 (Cloudflare) e, se preciso, 8.8.8.8 (Google), que é
+  descartado no segundo aparelho do caminho: serve para achar o modem.
+- Recusa redes de empresa com domínio e computadores com VPN ligada, e não testa endereços fora da sua casa.
 - Olha de dentro da rede: **não vê** o que está exposto do lado da internet nem testa senhas.
+- O teste de DNS confere só endereços IPv4. Um desvio feito apenas em IPv6 passa sem ser notado.
 - Um resultado verde quer dizer "nada encontrado no que foi testado", não "impossível de invadir".
 - O relatório mostra endereços internos. Evite publicá-lo.
 
@@ -67,6 +70,7 @@ Para apresentar com dados fictícios, sem tocar na rede: `RoteadorSeguro.exe --d
 - `dados/operadoras.csv`: modelos que as operadoras entregam. Inclua sempre a fonte.
 - `ferramentas/AtualizarBase.ps1`: refaz a base a partir dos dados abertos.
 - `testes/Testar.ps1`: rode antes de propor uma mudança. Inclui um roteador simulado.
+  Com `-Parte dns` (ou `modelos`, `portas`, `upnp`, `defesa`, `janela`) roda só um pedaço.
 
 O ano mostrado é o do **número de homologação**, não o de fabricação. Um mesmo modelo pode ter mais de
 um número; sem a etiqueta, vale o mais recente, para não acusar à toa.

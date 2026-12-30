@@ -253,7 +253,7 @@ function mostrar(fase){raiz.dataset.fase=fase;$('inicio').hidden=fase!=='inicio'
 let achados=[],atual=null,desde=0,relatorio='',ligado=true,pedindo=false;
 async function testar(){
   if(pedindo)return;pedindo=true;
-  try{const r=await api('testar',true);if(!r.ok)throw 0;prepararTeste()}catch{fechado(true)}finally{pedindo=false}
+  try{const r=await api('testar',true);if(r.status===503){tratar.erro({texto:'O Windows deste computador não deixou o teste começar. Isso é comum em computadores de empresa.'});return}if(!r.ok)throw 0;prepararTeste()}catch{fechado(true)}finally{pedindo=false}
 }
 function prepararTeste(){
   achados=[];atual=null;relatorio='';delete $('parede').dataset.cor;$('andamento').replaceChildren();
@@ -273,6 +273,7 @@ function linha(nivel,texto){
 }
 const tratar={
   rede(e){
+    if(raiz.dataset.fase==='fim')prepararTeste(); /* pagina recarregada durante um segundo teste */
     const m=e.alvos.some(a=>a.id==='modem');$('cena').classList.toggle('com-modem',m);$('parede').classList.toggle('com-modem',m);$('fio1').classList.toggle('ar',e.semfio);
     $('nomeR').textContent='Roteador, '+e.alvos[0].ip;
   },

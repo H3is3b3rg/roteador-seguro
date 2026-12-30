@@ -5,7 +5,7 @@ function Get-RedeCasa { @{ Roteador='192.168.0.1'; IpLocal='192.168.0.23'; SemFi
 function Get-SegundoAparelho { Start-Sleep -Milliseconds 300; '192.168.1.1' }
 function Test-Portas([string]$Ip, [int[]]$Portas) { Start-Sleep -Milliseconds 1300; if ($Ip -eq '192.168.0.1') { 23, 80 } else { 80, 443 } }
 function Test-Servico { Start-Sleep -Milliseconds 300; 'respondeu' }
-function Buscar-Upnp { Start-Sleep -Milliseconds 1800; @{} }
+function Buscar-Upnp { Start-Sleep -Milliseconds 1800; @{ Falhou=$false } }
 function Get-DadosUpnp([string]$Ip) {
   Start-Sleep -Milliseconds 300
   if ($Ip -ne '192.168.0.1') { return @{ Modelo=''; Ativo=$false; Portas=@() } }
