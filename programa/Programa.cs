@@ -28,8 +28,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("Roteador Seguro")]
 [assembly: AssemblyDescription("Verifica a seguranca do roteador e do modem da sua casa")]
 [assembly: AssemblyCopyright("Licenca MIT")]
-[assembly: AssemblyVersion("0.3.0.0")]
-[assembly: AssemblyFileVersion("0.3.0.0")]
+[assembly: AssemblyVersion("0.4.0.0")]
+[assembly: AssemblyFileVersion("0.4.0.0")]
 
 // Fila de eventos do teste para a janela.
 public sealed class Ponte
@@ -120,7 +120,7 @@ public static class Programa
             if (Thread.VolatileRead(ref abertas) == 0 && agora - u > (conectou ? 60000 : 180000)) return;
         }
     }
-    private static volatile bool chegou;
+    private static volatile bool chegou, motorParado;
 
     // ------------------------------------------------------------ janela
 
@@ -207,6 +207,7 @@ public static class Programa
         }
         catch (Exception)
         {
+            motorParado = true; // sem motor, um novo teste ficaria esperando para sempre
             Erro("O Windows deste computador não deixou o teste começar. Isso é comum em computadores de empresa.");
         }
     }
@@ -277,6 +278,7 @@ public static class Programa
         if (pedido[0] == "POST" && caminho == "/api/testar")
         {
             Tocar();
+            if (motorParado) { Responder(s, "503 Service Unavailable", "text/plain", "O teste não pode começar neste computador."); return; }
             if (Interlocked.CompareExchange(ref testando, 1, 0) == 0) tarefas.Add(new string[] { "Testar-Casa" });
             Responder(s, "200 OK", "application/json", "{}"); return;
         }

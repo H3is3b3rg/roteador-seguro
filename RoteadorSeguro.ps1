@@ -7,7 +7,8 @@
   não altera nada e não envia dados da sua rede para ninguém.
   Contatos com a internet: abre conexões seguras com sites de bancos e do governo para
   conferir o certificado; só se algo parecer errado, pergunta à Cloudflare o
-  endereço verdadeiro desses mesmos sites.
+  endereço verdadeiro desses mesmos sites. Também manda um ping de alcance curto na
+  direção de 1.1.1.1 e 8.8.8.8, que serve para descobrir se há um modem depois do roteador.
 .PARAMETER Sim
   Não pergunta se a rede é sua (use só na sua própria casa).
 .PARAMETER NaoAbrir
@@ -22,7 +23,7 @@
 [CmdletBinding()]
 param([switch]$Sim, [switch]$NaoAbrir, [string]$Etiqueta, [string]$EtiquetaModem, [string]$Relatorio)
 
-$script:Versao = '0.3.0'
+$script:Versao = '0.4.0'
 $script:Raiz = $PSScriptRoot
 
 # Sites usados para descobrir se o DNS foi adulterado.
@@ -37,8 +38,6 @@ $script:Portas = @(
   @{ P=22;    N='atencao'; T='SSH';      E='É um acesso remoto para técnicos. Se você não o ativou, é melhor desligar.' }
   @{ P=445;   N='atencao'; T='Compartilhamento de arquivos'; E='O roteador está compartilhando arquivos na rede, em geral de um pen drive ligado nele.' }
 )
-
-
 
 $script:PortasSensiveis = @{ 21='FTP'; 22='SSH'; 23='Telnet'; 135='serviços do Windows'; 139='arquivos do Windows'; 445='arquivos do Windows'; 554='câmera'; 1433='banco de dados'; 3306='banco de dados'; 3389='área de trabalho remota'; 5432='banco de dados'; 5900='controle remoto da tela'; 6379='banco de dados'; 37777='gravador de câmeras' }
 
@@ -64,9 +63,9 @@ function Test-IpPrivado([string]$Ip) {
   $Ip -match '^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|0\.|169\.254\.)'
 }
 
-function Ler-Http([string]$Url, [string]$Soap, [string]$Acao, [int]$Max = 262144) {
-  # Sem proxy, sem redirecionamento e com limite de tamanho.
-  $resp = $null
+function Ler-Http([string]$Url, [string]$Soap, [string]$Acao, [int]$Max = 262144, [int]$Prazo = 15000) {
+  # Sem proxy, sem redirecionamento e com limite de tamanho e de tempo total.
+  $resp = $null; $q = $null; $n = 0; $relogio = [Diagnostics.Stopwatch]::StartNew()
   try {
     $q = [Net.HttpWebRequest]::Create($Url)
     $q.Proxy = $null; $q.AllowAutoRedirect = $false; $q.Timeout = 5000; $q.ReadWriteTimeout = 5000
@@ -78,9 +77,12 @@ function Ler-Http([string]$Url, [string]$Soap, [string]$Acao, [int]$Max = 262144
     }
     try { $resp = $q.GetResponse() } catch [Net.WebException] { $resp = $_.Exception.Response; if (-not $resp) { return $null } }
     $m = New-Object IO.MemoryStream; $buf = New-Object byte[] 8192; $st = $resp.GetResponseStream()
-    while ($m.Length -lt $Max -and ($n = $st.Read($buf, 0, $buf.Length)) -gt 0) { $m.Write($buf, 0, $n) }
+    while ($m.Length -lt $Max -and $relogio.ElapsedMilliseconds -lt $Prazo -and ($n = $st.Read($buf, 0, $buf.Length)) -gt 0) { $m.Write($buf, 0, $n) }
     [pscustomobject]@{ Status=[int]$resp.StatusCode; Servidor=[string]$resp.Headers['Server']; Realm=[string]$resp.Headers['WWW-Authenticate']; Destino=[string]$resp.Headers['Location']; Corpo=[Text.Encoding]::UTF8.GetString($m.ToArray()) }
-  } catch { $null } finally { if ($resp) { $resp.Close() } }
+  } catch { $null } finally {
+    if ($n -gt 0) { $q.Abort() } # parou no limite: fechar normalmente ainda leria o resto
+    if ($resp) { $resp.Close() }
+  }
 }
 
 function Ler-Xml([string]$Texto) {
@@ -103,16 +105,19 @@ function Normalizar([string]$Texto) { ($Texto.ToUpperInvariant() -replace '[^A-Z
 
 function Carregar-Base {
   $script:Numeros = @{}; $script:Indice = @{}; $script:Alertas = @(); $script:Prefixos = @{}; $script:Operadoras = @{}
+  $comercial = '(?i)^(echolife|optixstar|huawei optixstar|zxhn|touchstone|zxa10)\s+'
   $ler = { param($n) if ($global:DadosEmbutidos) { return $global:DadosEmbutidos[$n] -split "\r?\n" | Where-Object { $_ } | ConvertFrom-Csv -Delimiter ';' }; $p = Join-Path $script:Raiz "dados\$n.csv"; if (Test-Path -LiteralPath $p) { Import-Csv -LiteralPath $p -Delimiter ';' -Encoding UTF8 } }
   foreach ($a in (& $ler 'aparelhos')) {
     if (-not $script:Numeros[$a.homologacao]) { $script:Numeros[$a.homologacao] = $a }
-    foreach ($n in @($a.modelo) + @($a.outros -split '\|')) {
-      # Guarda o nome inteiro e também sem a palavra comercial da frente (EchoLife, ZXHN...).
-      foreach ($k in @((Normalizar $n), (Normalizar ($n -replace '(?i)^(echolife|optixstar|huawei optixstar|zxhn|touchstone|zxa10)\s+', ''))) | Select-Object -Unique) {
-        if ($k.Length -lt 4 -or $k -notmatch '\d' -or $k -notmatch '[A-Z]') { continue }
-        # Mesmo modelo homologado mais de uma vez: vale o mais novo, para não acusar à toa.
-        if (-not $script:Indice[$k] -or (Get-AnoAprovacao $a) -gt (Get-AnoAprovacao $script:Indice[$k])) { $script:Indice[$k] = $a }
-      }
+    # "AC1200" ou "AX3000" sozinho é a velocidade do Wi-Fi, não um modelo: aparece na página de qualquer marca.
+    $nomes = @($a.modelo) + @($a.outros -split '\|' | Where-Object { $_ -and $_ -notmatch '^\s*(AC|AX|BE|N)\d{3,5}M?\s*$' })
+    # Guarda o nome inteiro e também sem a palavra comercial da frente (EchoLife, ZXHN...).
+    foreach ($n in $nomes + @($nomes -match $comercial -replace $comercial, '')) {
+      $k = $n.ToUpperInvariant() -replace '[^A-Z0-9]', ''
+      if ($k.Length -lt 4 -or $k -notmatch '\d' -or $k -notmatch '[A-Z]') { continue }
+      # Mesmo modelo homologado mais de uma vez: vale o mais novo, para não acusar à toa.
+      $ja = $script:Indice[$k]
+      if (-not $ja -or (Get-AnoAprovacao $a) -gt (Get-AnoAprovacao $ja)) { $script:Indice[$k] = $a }
     }
   }
   $script:Alertas = @(& $ler 'alertas')
@@ -135,13 +140,13 @@ function Buscar-Etiqueta([string]$Texto) {
 
 function Buscar-Modelo([string]$Texto, [int]$Minimo = 6) {
   # Procura no texto qualquer modelo da base, sem depender da marca.
-  $p = @([regex]::Matches($Texto, '(?<![#\w])[A-Za-z0-9@][A-Za-z0-9@._+-]{0,30}') | ForEach-Object { $_.Value })
+  $p = @([regex]::Matches($Texto, '(?<![#\w])[A-Za-z0-9@][A-Za-z0-9@._+-]{0,30}') | ForEach-Object { $_.Value.ToUpperInvariant() -replace '[^A-Z0-9]', '' })
   $melhor = $null; $tam = 0
   for ($i = 0; $i -lt $p.Count; $i++) {
     $junto = ''
     for ($j = $i; $j -lt [Math]::Min($i + 3, $p.Count); $j++) {
-      $junto += $p[$j]; $k = Normalizar $junto
-      if ($k.Length -ge $Minimo -and $k.Length -gt $tam -and $script:Indice[$k]) { $melhor = $script:Indice[$k]; $tam = $k.Length }
+      $junto += $p[$j]
+      if ($junto.Length -ge $Minimo -and $junto.Length -gt $tam -and $script:Indice[$junto]) { $melhor = $script:Indice[$junto]; $tam = $junto.Length }
     }
   }
   $melhor
@@ -165,6 +170,9 @@ function Get-RedeCasa {
   $r = $rotas | Select-Object -First 1
   if (-not $r) { return @{ Erro='Este computador não está conectado a nenhuma rede.' } }
   if ($r.NextHop -eq '0.0.0.0') { return @{ Erro='Parece que há uma VPN ligada. Desligue-a e rode de novo.' } }
+  # OpenVPN e outras deixam a rota da casa no lugar e cobrem a internet com duas metades. O "segundo
+  # aparelho" seria então um equipamento do outro lado da VPN, que não é seu para testar.
+  if (Get-NetRoute -DestinationPrefix '0.0.0.0/1', '128.0.0.0/1' -ErrorAction SilentlyContinue) { return @{ Erro='Parece que há uma VPN ligada. Desligue-a e rode de novo.' } }
   $perfil = Get-NetConnectionProfile -InterfaceIndex $r.ifIndex -ErrorAction SilentlyContinue | Select-Object -First 1
   if ($perfil -and [string]$perfil.NetworkCategory -eq 'DomainAuthenticated') { return @{ Erro='Esta é uma rede de empresa. O Roteador Seguro é só para a rede da sua casa.' } }
   if (-not (Test-IpPrivado $r.NextHop)) { return @{ Erro='Não encontrei um roteador doméstico nesta conexão.' } }
@@ -255,16 +263,20 @@ function Resolver-Servidor([string]$Nome, [string]$Servidor) {
 }
 
 function Resolver-Verdadeiro([string]$Nome) {
-  try {
-    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    $r = Invoke-RestMethod "https://cloudflare-dns.com/dns-query?name=$Nome&type=A" -Headers @{ accept='application/dns-json' } -TimeoutSec 6
-    if ($r -is [byte[]]) { $r = [Text.Encoding]::UTF8.GetString($r) | ConvertFrom-Json }
-    $r.Answer | Where-Object { $_.type -eq 1 } | ForEach-Object { [string]$_.data }
-  } catch { }
+  # Vai direto ao número da Cloudflare: o nome dela passaria pelo mesmo DNS que está sob suspeita.
+  [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+  foreach ($servidor in '1.1.1.1', '1.0.0.1', 'cloudflare-dns.com') {
+    try {
+      $r = Invoke-RestMethod "https://$servidor/dns-query?name=$Nome&type=A" -Headers @{ accept='application/dns-json' } -TimeoutSec 4
+      if ($r -is [byte[]]) { $r = [Text.Encoding]::UTF8.GetString($r) | ConvertFrom-Json }
+      $ips = @($r.Answer | Where-Object { $_.type -eq 1 } | ForEach-Object { [string]$_.data })
+      if ($ips.Count) { return $ips }
+    } catch { }
+  }
 }
 
 function Conferir-Dns([string]$Roteador, [scriptblock]$Pc = { param($n) Resolver-Pc $n }, [scriptblock]$Rot = { param($n, $s) Resolver-Servidor $n $s }) {
-  $ok = 0; $falso = @(); $suspeito = @(); $relogio = 0; $feito = @{}
+  $ok = 0; $falso = @(); $suspeito = @(); $semProva = @(); $duvida = @(); $relogio = 0; $feito = @{}; $falhasProva = 0
   foreach ($site in $script:Sites) {
     $piorSite = 'nada'; Avisar @{ t='site'; site=$site; estado='testando' }
     $ips = @(@(& $Pc $site | Select-Object -First 1) + @(& $Rot $site $Roteador | Select-Object -First 1) | Where-Object { $_ } | Select-Object -Unique)
@@ -275,8 +287,11 @@ function Conferir-Dns([string]$Roteador, [scriptblock]$Pc = { param($n) Resolver
       if ($v -eq 'ok') { if ($piorSite -eq 'nada') { $piorSite = 'ok' }; continue }
       if ($v -eq 'relogio') { $relogio++; continue }
       # Só acusa se o endereço verdadeiro do mesmo site funcionar agora.
-      $real = @(Resolver-Verdadeiro $site | Where-Object { $_ -ne $ip } | Select-Object -First 1)
+      $verdadeiros = @(if ($falhasProva -lt 2) { Resolver-Verdadeiro $site }) # duas falhas seguidas: não insiste
+      if (-not $verdadeiros.Count) { $falhasProva++; if ($v -eq 'invalido') { $semProva += $site } else { $duvida += $site }; continue }
+      $falhasProva = 0; $real = @($verdadeiros | Where-Object { $_ -ne $ip } | Select-Object -First 1)
       if ($real.Count -and (Test-Certificado $real[0] $site) -eq 'ok') { $piorSite = if ($v -eq 'invalido') { 'falso' } elseif ($piorSite -ne 'falso') { 'suspeito' } else { $piorSite } }
+      elseif ($v -eq 'invalido') { $semProva += $site } # nem o endereço verdadeiro mostra o certificado certo
     }
     Avisar @{ t='site'; site=$site; estado=$piorSite }
     switch ($piorSite) { 'ok' { $ok++ } 'falso' { $falso += $site } 'suspeito' { $suspeito += $site } }
@@ -289,29 +304,38 @@ function Conferir-Dns([string]$Roteador, [scriptblock]$Pc = { param($n) Resolver
     'Se acessou o banco por esta rede nos últimos dias, avise o banco e troque a senha usando outra conexão.')
   if ($falso.Count) { return Novo-Achado 'DNS' 'critico' 'Sua internet está levando a sites falsos' "O endereço recebido para $($falso -join ', ') não apresentou o certificado verdadeiro. É um sinal forte de golpe: alguém pode ter alterado o roteador ou este computador." $conserto }
   if ($suspeito.Count -ge 2) { return Novo-Achado 'DNS' 'atencao' 'O caminho para alguns bancos parece errado' "Os endereços recebidos para $($suspeito -join ', ') não responderam de forma segura, mas os verdadeiros responderam." $conserto }
+  # O certificado não é o do site e não houve como confirmar: não dá para acusar, nem para dar como certo.
+  if ($semProva.Count) { return Novo-Achado 'DNS' 'atencao' 'Não consegui confirmar alguns sites de banco' "O endereço recebido para $(@($semProva | Select-Object -Unique) -join ', ') não apresentou o certificado verdadeiro, e não consegui descobrir o motivo. Pode ser um filtro da rede, uma falha do próprio site ou um golpe." $conserto }
   if ($relogio -and $ok -lt 3) { return Novo-Achado 'DNS' 'sem' 'Confira a data e a hora deste computador' 'Com o relógio errado, não dá para validar os certificados dos bancos. Acerte a hora e rode de novo.' }
+  $duvida = @($duvida + $suspeito | Select-Object -Unique)
+  if ($duvida.Count) { return Novo-Achado 'DNS' 'sem' 'Não deu para conferir todos os sites de banco' "Não consegui uma resposta segura de $($duvida -join ', '). Pode ser passageiro: rode de novo. Se repetir, não entre nesses sites por esta rede." }
   if ($ok -ge 3) { return Novo-Achado 'DNS' 'ok' "Os sites de banco testados são os verdadeiros" "$ok de $($script:Sites.Count) sites de bancos e do governo abriram com o certificado correto." }
   Novo-Achado 'DNS' 'sem' 'Não deu para conferir os sites de banco' 'Poucos sites responderam. Verifique a internet e rode de novo.'
 }
 
 # ---------------------------------------------------------------- UPnP e identificação
 
-function Buscar-Upnp([string]$IpLocal, [string[]]$Alvos, [int]$Ms = 3000) {
-  $achou = @{}; $script:ServidorUpnp = @{}; $u = $null
+# Textos de tamanho limitado e sem repetição ambígua: um aparelho malicioso poderia travar a busca com espaços.
+function Ler-Servidor([string]$Texto) { Limpar ([regex]::Match($Texto, '(?im)^SERVER:([^\r\n]{1,300})').Groups[1].Value) 100 }
+
+function Buscar-Upnp([string]$IpLocal, [string[]]$Alvos, [int]$Ms = 3000, [string]$Todos = '239.255.255.250') {
+  # Falhou: a busca nem saiu do computador, então o silêncio não prova nada.
+  $achou = @{ Falhou=$false }; $script:ServidorUpnp = @{}; $u = $null; $enviados = 0
   try {
     $u = New-Object Net.Sockets.UdpClient (New-Object Net.IPEndPoint ([Net.IPAddress]::Parse($IpLocal)), 0)
     $u.Client.ReceiveTimeout = 400
     foreach ($st in 'urn:schemas-upnp-org:device:InternetGatewayDevice:1', 'urn:schemas-upnp-org:device:InternetGatewayDevice:2', 'upnp:rootdevice') {
       $m = [Text.Encoding]::ASCII.GetBytes("M-SEARCH * HTTP/1.1`r`nHOST: 239.255.255.250:1900`r`nMAN: `"ssdp:discover`"`r`nMX: 1`r`nST: $st`r`n`r`n")
-      foreach ($d in @('239.255.255.250') + $Alvos) { try { [void]$u.Send($m, $m.Length, $d, 1900) } catch { } }
+      foreach ($d in @($Todos) + $Alvos) { try { [void]$u.Send($m, $m.Length, $d, 1900); $enviados++ } catch { } }
     }
+    if (-not $enviados) { $achou.Falhou = $true; return $achou }
     $fim = (Get-Date).AddMilliseconds($Ms)
     while ((Get-Date) -lt $fim) {
       try {
         $de = New-Object Net.IPEndPoint ([Net.IPAddress]::Any), 0
         $txt = [Text.Encoding]::ASCII.GetString($u.Receive([ref]$de)); $ip = [string]$de.Address
         if ($Alvos -notcontains $ip) { continue }
-        $srv = [regex]::Match($txt, '(?im)^SERVER:\s*(.+?)\s*$').Groups[1].Value; if ($srv) { $script:ServidorUpnp[$ip] = Limpar $srv 100 }
+        $srv = Ler-Servidor $txt; if ($srv) { $script:ServidorUpnp[$ip] = $srv }
         $loc = [regex]::Match($txt, '(?im)^LOCATION:\s*(\S+)').Groups[1].Value; $uri = $null
         if ([Uri]::TryCreate($loc, 'Absolute', [ref]$uri) -and $uri.Scheme -eq 'http' -and $uri.Host -eq $ip) {
           if (-not $achou[$ip]) { $achou[$ip] = @() }
@@ -319,33 +343,39 @@ function Buscar-Upnp([string]$IpLocal, [string[]]$Alvos, [int]$Ms = 3000) {
         }
       } catch { }
     }
-  } catch { } finally { if ($u) { $u.Close() } }
+  } catch { $achou.Falhou = $true } finally { if ($u) { $u.Close() } }
   $achou
 }
 
 function Ler-Redirecionamento([string]$Xml) {
   $d = Ler-Xml $Xml; if (-not $d) { return $null }
   $pi = Texto-Xml $d 'NewInternalPort'; if (-not ($pi -match '^\d{1,5}$')) { return $null }
-  [pscustomobject]@{ Externa=(Limpar (Texto-Xml $d 'NewExternalPort') 6); Interna=[int]$pi; Aparelho=(Limpar (Texto-Xml $d 'NewInternalClient') 40); Proto=(Limpar (Texto-Xml $d 'NewProtocol') 5); Nome=(Limpar (Texto-Xml $d 'NewPortMappingDescription') 40) }
+  [pscustomobject]@{ Ativo=((Texto-Xml $d 'NewEnabled') -notmatch '^\s*(0|false)\s*$'); Externa=(Limpar (Texto-Xml $d 'NewExternalPort') 6); Interna=[int]$pi; Aparelho=(Limpar (Texto-Xml $d 'NewInternalClient') 40); Proto=(Limpar (Texto-Xml $d 'NewProtocol') 5); Nome=(Limpar (Texto-Xml $d 'NewPortMappingDescription') 40) }
 }
 
-function Get-DadosUpnp([string]$Ip, [string[]]$Urls) {
-  $o = @{ Modelo=''; Ativo=$false; Portas=@() }
+function Get-DadosUpnp([string]$Ip, [string[]]$Urls, [bool]$Falhou) {
+  # Incerto: a busca falhou ou alguma descrição não pôde ser lida. Lida: a lista de portas chegou até o fim ou trouxe algo.
+  # Cortada: sobrou lista. O prazo total impede que um aparelho malicioso prenda o teste.
+  $o = @{ Modelo=''; Ativo=$false; Portas=@(); Incerto=$Falhou; Lida=$false; Cortada=$false }; $relogio = [Diagnostics.Stopwatch]::StartNew(); $prazo = 30000
   foreach ($url in $Urls) {
-    $h = Ler-Http $url; if (-not $h) { continue }
-    $d = Ler-Xml $h.Corpo; if (-not $d) { continue }
+    if ($relogio.ElapsedMilliseconds -gt $prazo) { $o.Incerto = $true; break }
+    $h = Ler-Http $url; $d = if ($h) { Ler-Xml $h.Corpo }
+    if (-not $d) { $o.Incerto = $true; continue }
     if ($d.OuterXml -notmatch 'InternetGatewayDevice') { continue }
     $o.Ativo = $true
     $o.Modelo = Limpar ((@('manufacturer', 'modelName', 'modelNumber') | ForEach-Object { Texto-Xml $d $_ } | Where-Object { $_ } | Select-Object -Unique) -join ' ')
     foreach ($s in $d.SelectNodes("//*[local-name()='service']")) {
       $tipo = Texto-Xml $s 'serviceType'; if ($tipo -notmatch '^urn:schemas-upnp-org:service:WAN(IP|PPP)Connection:\d$') { continue }
       $ctl = $null; if (-not [Uri]::TryCreate([Uri]$url, (Texto-Xml $s 'controlURL'), [ref]$ctl) -or $ctl.Host -ne $Ip) { continue }
-      foreach ($i in 0..63) {
+      foreach ($i in 0..256) {
+        if ($i -eq 256 -or $relogio.ElapsedMilliseconds -gt $prazo) { $o.Cortada = $true; break }
         $soap = "<?xml version=`"1.0`"?><s:Envelope xmlns:s=`"http://schemas.xmlsoap.org/soap/envelope/`" s:encodingStyle=`"http://schemas.xmlsoap.org/soap/encoding/`"><s:Body><u:GetGenericPortMappingEntry xmlns:u=`"$tipo`"><NewPortMappingIndex>$i</NewPortMappingIndex></u:GetGenericPortMappingEntry></s:Body></s:Envelope>"
         $r = Ler-Http $ctl.AbsoluteUri $soap "$tipo#GetGenericPortMappingEntry"
-        if (-not $r -or $r.Status -ne 200) { break }
+        # 713 e 714 são o "acabou a lista" do UPnP. Qualquer outro erro não prova que ela está vazia.
+        if (-not $r -or $r.Status -ne 200) { if ($r -and $r.Corpo -match '\b71[34]\b') { $o.Lida = $true } elseif ($i) { $o.Cortada = $true }; break }
         $p = Ler-Redirecionamento $r.Corpo; if (-not $p) { break }
-        $o.Portas += $p
+        $o.Lida = $true
+        if ($p.Ativo) { $o.Portas += $p }
       }
     }
     break
@@ -355,19 +385,26 @@ function Get-DadosUpnp([string]$Ip, [string[]]$Urls) {
 }
 
 function Avaliar-Upnp($Dados, [string]$Ip, [string]$Nome) {
-  if (-not $Dados.Ativo) { return Novo-Achado 'UPnP' 'ok' "UPnP não respondeu no $Nome" 'Programas e aparelhos não conseguem abrir portas para a internet sozinhos.' }
+  if (-not $Dados.Ativo -and $Dados.Incerto) { return Novo-Achado 'UPnP' 'sem' "Não deu para conferir o UPnP do $Nome" "A consulta falhou ou a resposta não pôde ser lida. Confira no painel, em http://$Ip, se o UPnP está desligado." }
+  if (-not $Dados.Ativo) { return Novo-Achado 'UPnP' 'ok' "UPnP não respondeu no $Nome" 'Sem ele, programas e aparelhos não conseguem abrir portas para a internet sozinhos.' }
   $lista = { param($x) ($x | ForEach-Object { $n = $script:PortasSensiveis[[int]$_.Interna]; "porta $($_.Externa) para $($_.Aparelho)" + $(if ($n) { " ($n)" } elseif ($_.Nome) { " ($($_.Nome))" }) }) -join '; ' }
+  $resto = if ($Dados.Cortada) { ' A lista não veio inteira: pode haver mais.' } else { '' }
   $ruins = @($Dados.Portas | Where-Object { $script:PortasSensiveis.ContainsKey([int]$_.Interna) }); $outras = @($Dados.Portas | Where-Object { -not $script:PortasSensiveis.ContainsKey([int]$_.Interna) })
   if ($ruins.Count) {
-    Novo-Achado 'UPnP' 'critico' "Há um serviço da sua casa aberto para a internet" "O $Nome está encaminhando: $(& $lista $ruins). Esse tipo de serviço é um alvo comum de invasores." @(
+    Novo-Achado 'UPnP' 'critico' "Há um serviço da sua casa aberto para a internet" "O $Nome está encaminhando: $(& $lista $ruins). Esse tipo de serviço é um alvo comum de invasores.$resto" @(
       'Descubra qual aparelho usa esse endereço. Se for câmera ou gravador, use só o aplicativo oficial para acessar de fora.'
       "Abra http://$Ip, procure por UPnP em Avançado, desligue e reinicie o aparelho."
       'Rode este teste de novo para confirmar que a porta fechou.')
   }
   if ($outras.Count) {
-    Novo-Achado 'UPnP' 'atencao' "Aparelhos abriram portas para a internet" "O $Nome está encaminhando: $(& $lista $outras). Videogames e chamadas fazem isso normalmente; confira se você reconhece." @(
+    Novo-Achado 'UPnP' 'atencao' "Aparelhos abriram portas para a internet" "O $Nome está encaminhando: $(& $lista $outras). Videogames e chamadas fazem isso normalmente; confira se você reconhece.$resto" @(
       'Se reconhece o jogo ou aplicativo, pode deixar.'
       "Se não reconhece, abra http://$Ip, procure por UPnP em Avançado, desligue e reinicie o aparelho.")
+  }
+  if (-not $Dados.Portas.Count -and $Dados.Lida -eq $false) {
+    return Novo-Achado 'UPnP' 'dica' "Não consegui ler as portas abertas pelo $Nome" 'O UPnP está ligado, mas o aparelho não mostrou a lista. Pode haver portas abertas para a internet.' @(
+      "Abra http://$Ip e procure por UPnP em Avançado: a lista costuma aparecer ali."
+      'Se ninguém joga online em casa, desligue o UPnP.')
   }
   if (-not $Dados.Portas.Count) {
     Novo-Achado 'UPnP' 'dica' "UPnP está ligado no $Nome" 'Ele deixa aparelhos abrirem portas sozinhos. Nenhuma está aberta agora.' @(
@@ -387,6 +424,8 @@ function Get-NomeCertificado([string]$Ip) {
   Limpar $script:Assunto 200
 }
 
+function Ler-Titulo([string]$Html) { Limpar ([Net.WebUtility]::HtmlDecode([regex]::Match($Html, '(?i)<title[^<>]{0,200}>([^<]{1,500})').Groups[1].Value)) 60 }
+
 function Get-DadosPagina([string]$Ip) {
   # Segue até três desvios (HTTP, meta ou JavaScript), sempre dentro do mesmo aparelho.
   $url = "http://$Ip/"; $corpo = ''; $extra = ''; $srv = ''
@@ -394,13 +433,13 @@ function Get-DadosPagina([string]$Ip) {
     $h = Ler-Http $url; if (-not $h) { break }
     $corpo += $h.Corpo; $extra += " $($h.Realm)"; if ($h.Servidor) { $srv = Limpar $h.Servidor 80 }
     $d = $h.Destino
-    if (-not $d) { $d = [regex]::Match($h.Corpo, '(?i)http-equiv=["'']?refresh["'']?[^>]*url=["'']?([^"''>\s]+)').Groups[1].Value }
+    if (-not $d) { $d = [regex]::Match($h.Corpo, '(?i)http-equiv=["'']?refresh["'']?[^>]{0,200}?url=["'']?([^"''>\s]+)').Groups[1].Value }
     if (-not $d -and $h.Corpo.Length -lt 4000) { $d = [regex]::Match($h.Corpo, '(?i)location(?:\.href)?\s*=\s*["'']([^"'']+)["'']').Groups[1].Value }
     $u = $null
     if (-not $d -or -not [Uri]::TryCreate([Uri]$url, $d, [ref]$u) -or $u.Host -ne $Ip -or $u.Scheme -ne 'http' -or $u.AbsoluteUri -eq $url) { break }
     $url = $u.AbsoluteUri
   }
-  $t = Limpar ([Net.WebUtility]::HtmlDecode([regex]::Match($corpo, '(?is)<title[^>]*>\s*([^<]+?)\s*</title>').Groups[1].Value)) 60
+  $t = Ler-Titulo $corpo
   @{ Titulo=$t; Forte="$t $extra"; Corpo=$corpo; Servidor=$srv }
 }
 
@@ -456,7 +495,8 @@ function Avaliar-Wifi([string]$Texto) {
   $trocar = @('No painel do roteador, abra Wi-Fi ou Sem fio e escolha WPA2-PSK (AES) ou WPA3.', 'Crie uma senha nova, com pelo menos 12 caracteres.', 'Conecte seus aparelhos de novo. Se o aparelho é da operadora, ela pode fazer isso por telefone.')
   if (-not $a) { return Novo-Achado 'Wi-Fi' 'sem' 'Não deu para ler a proteção do Wi-Fi' 'O Windows pode exigir que a localização esteja ligada para mostrar essa informação.' }
   if ("$a $c" -match 'WEP') { return Novo-Achado 'Wi-Fi' 'critico' 'Seu Wi-Fi usa uma proteção quebrada (WEP)' 'Essa proteção é antiga e pode ser quebrada em minutos.' $trocar }
-  if ($a -match 'WPA3|OWE') { return Novo-Achado 'Wi-Fi' 'ok' 'Seu Wi-Fi usa a proteção mais atual' 'A conexão deste computador está cifrada com o padrão mais novo.' }
+  if ($a -match 'OWE') { return Novo-Achado 'Wi-Fi' 'atencao' 'Seu Wi-Fi está sem senha' 'A conexão é cifrada, mas qualquer pessoa por perto pode entrar na sua rede.' $trocar }
+  if ($a -match 'WPA3') { return Novo-Achado 'Wi-Fi' 'ok' 'Seu Wi-Fi usa a proteção mais atual' 'A conexão deste computador está cifrada com o padrão mais novo.' }
   if ($a -match 'WPA2') {
     if ($c -match 'TKIP') { return Novo-Achado 'Wi-Fi' 'atencao' 'Seu Wi-Fi usa uma cifra antiga (TKIP)' 'Além de menos segura, ela deixa a rede mais lenta.' $trocar }
     return Novo-Achado 'Wi-Fi' 'ok' 'Seu Wi-Fi usa uma boa proteção (WPA2)' 'Com uma senha forte, está adequado para uma casa.'
@@ -475,11 +515,14 @@ function Get-Pior($Achados) {
 
 function Get-Veredito($Achados) {
   $essenciais = @($Achados | Where-Object { $_.Teste -in 'Portas', 'DNS' -and $_.Nivel -ne 'sem' })
+  # Roteador ou DNS sem resposta nunca vira verde: um aparelho invadido pode anular o teste de propósito.
+  $faltou = @($Achados | Where-Object { $_.Teste -in 'Portas', 'DNS' -and $_.Nivel -eq 'sem' -and $_.Alvo -ne 'modem' })
   switch (Get-Pior $Achados) {
     'critico' { @{ Cor='critico'; Frase='Sua rede precisa de conserto hoje'; Sub='Comece pelo primeiro item da lista. Cada um traz o passo a passo.' } }
     'atencao' { @{ Cor='atencao'; Frase='Sua rede pede alguns ajustes'; Sub='Não encontrei nada urgente, mas vale resolver os itens abaixo.' } }
     default {
       if (-not $essenciais.Count) { @{ Cor='sem'; Frase='Não deu para testar o suficiente'; Sub='Os testes principais não tiveram resposta. Veja os motivos abaixo.' } }
+      elseif ($faltou.Count) { @{ Cor='sem'; Frase='O teste ficou incompleto'; Sub='Não encontrei problema no resto, mas uma parte importante não pôde ser testada. Veja o motivo abaixo.' } }
       else { @{ Cor='ok'; Frase='Nenhum problema no que foi testado'; Sub='Complete com os itens que só você pode conferir, no fim da página.' } }
     }
   }
@@ -584,7 +627,7 @@ function Testar-Rede($Rede, $Alvos) {
   $upnp = Buscar-Upnp $Rede.IpLocal @($script:Casa | ForEach-Object { $_.Ip })
   foreach ($a in $script:Casa) {
     Avisar @{ t='passo'; teste='UPnP'; alvo=$a.Id }
-    $a.Upnp = Get-DadosUpnp $a.Ip @($upnp[$a.Ip] | Where-Object { $_ }); Registrar $a.Id (Avaliar-Upnp $a.Upnp $a.Ip $a.Nome)
+    $a.Upnp = Get-DadosUpnp $a.Ip @($upnp[$a.Ip] | Where-Object { $_ }) $upnp.Falhou; Registrar $a.Id (Avaliar-Upnp $a.Upnp $a.Ip $a.Nome)
   }
   foreach ($a in $script:Casa) {
     Avisar @{ t='passo'; teste='Modelo'; alvo=$a.Id }
